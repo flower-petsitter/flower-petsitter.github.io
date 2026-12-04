@@ -1,0 +1,867 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>꽃님이네 펫시터 예약관리</title>
+  <style>
+    :root {
+      --bg: #f6f4f2;
+      --surface: #ffffff;
+      --surface-soft: #fff4ec;
+      --line: #e8e1db;
+      --text: #221d1b;
+      --text-2: #665b55;
+      --text-3: #998c84;
+      --accent: #e8774d;
+      --accent-dark: #cf5e35;
+      --green: #2c8a56;
+      --amber: #d98218;
+      --blue: #2f6fed;
+      --red: #d93b3b;
+      --shadow: 0 8px 24px rgba(34, 29, 27, 0.06);
+      --radius: 16px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+      line-height: 1.5;
+      padding-bottom: 48px;
+    }
+    .wrap { max-width: 980px; margin: 0 auto; padding: 16px; }
+    .lock-box {
+      max-width: 360px;
+      margin: 80px auto;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      padding: 24px;
+      box-shadow: var(--shadow);
+      text-align: center;
+    }
+    .lock-box h1 { margin: 0 0 6px; font-size: 20px; }
+    .lock-box p { margin: 0 0 16px; font-size: 13px; color: var(--text-2); }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    .topbar h1 { margin: 0; font-size: 19px; font-weight: 800; }
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      background: var(--surface);
+      padding: 5px;
+      border-radius: 14px;
+      border: 1px solid var(--line);
+      margin-bottom: 16px;
+    }
+    .tab-btn {
+      border: 0;
+      background: transparent;
+      padding: 10px 6px;
+      border-radius: 10px;
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--text-2);
+      cursor: pointer;
+    }
+    .tab-btn.active { background: var(--accent); color: #fff; }
+    .view-panel { display: none; }
+    .view-panel.active { display: block; }
+    .grid-2 { display: grid; grid-template-columns: 1fr; gap: 16px; }
+    @media (min-width: 780px) {
+      .grid-2 { grid-template-columns: 0.95fr 1.05fr; align-items: start; }
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: var(--shadow);
+      margin-bottom: 16px;
+    }
+    .card-title {
+      margin: 0 0 12px;
+      font-size: 16px;
+      font-weight: 800;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .field { margin-bottom: 10px; }
+    .field label {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-2);
+      margin-bottom: 4px;
+    }
+    .field input, .field select, .field textarea {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      font-size: 14px;
+      font-family: inherit;
+      background: #fff;
+    }
+    .field textarea { min-height: 70px; resize: vertical; }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .btn-primary {
+      width: 100%;
+      border: 0;
+      border-radius: 10px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 800;
+      padding: 11px;
+      cursor: pointer;
+    }
+    .btn-primary:disabled { opacity: 0.6; cursor: default; }
+    .btn-ghost {
+      border: 1px solid var(--line);
+      background: #fff;
+      color: var(--text-2);
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-danger {
+      border: 1px solid #f4c6c6;
+      background: #fff5f5;
+      color: var(--red);
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .cal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
+    .cal-dow { font-size: 11px; color: var(--text-3); padding: 4px 0; font-weight: 700; }
+    .cal-day {
+      border: 1px solid transparent;
+      background: #faf8f6;
+      border-radius: 10px;
+      padding: 6px 2px;
+      font-size: 12.5px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+    .cal-day.empty { background: transparent; cursor: default; }
+    .cal-day.today { border-color: var(--accent); font-weight: 800; }
+    .cal-day.selected { background: var(--accent); color: #fff; }
+    .dots { display: flex; gap: 2px; height: 6px; }
+    .dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
+    .dot.confirmed { background: var(--blue); }
+    .dot.inquiry { background: var(--amber); }
+    .dot.done { background: var(--green); }
+    .cal-day.selected .dot { background: #fff; }
+    .cal-legend {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin-top: 10px;
+      font-size: 11.5px;
+      color: var(--text-3);
+    }
+    .cal-legend span { display: inline-flex; align-items: center; gap: 4px; }
+    .cal-legend .cal-total {
+      margin-left: auto;
+      font-weight: 800;
+      font-size: 12.5px;
+      color: var(--text);
+    }
+    .filter-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+    .chip-btn {
+      border: 1px solid var(--line);
+      background: #fff;
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-2);
+      cursor: pointer;
+    }
+    .chip-btn.selected { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .booking-item, .review-item {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 10px;
+      background: #fcfbfa;
+    }
+    .booking-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+    .badge {
+      font-size: 11px;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+    .badge.confirmed { background: #e8f0fe; color: var(--blue); }
+    .badge.inquiry { background: #fff4e0; color: var(--amber); }
+    .badge.done { background: #e7f6ed; color: var(--green); }
+    .photo-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+      gap: 12px;
+    }
+    .photo-card {
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      overflow: hidden;
+      background: #fff;
+    }
+    .photo-card img {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      object-fit: cover;
+      display: block;
+    }
+    .photo-body { padding: 10px; }
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      transform: translateX(-50%);
+      background: #221d1b;
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      display: none;
+      z-index: 999;
+    }
+  </style>
+</head>
+<body>
+  <div id="lock-screen" class="lock-box">
+    <h1>🔐 관리자 로그인</h1>
+    <p>꽃님이네 펫시터 예약관리 페이지입니다.</p>
+    <form id="login-form">
+      <div class="field">
+        <input id="pin-input" type="password" inputmode="numeric" placeholder="관리자 비밀번호 입력" required />
+      </div>
+      <button type="submit" class="btn-primary" id="btn-login">들어가기</button>
+    </form>
+  </div>
+
+  <div id="app" class="wrap" style="display:none;">
+    <div class="topbar">
+      <h1>🐾 꽃님이네 펫시터 관리자</h1>
+      <div style="display:flex;gap:6px;"><a href="index.html" class="btn-ghost" style="text-decoration:none;">🏡 손님용</a><button type="button" class="btn-ghost" id="btn-refresh">새로고침</button></div>
+    </div>
+
+    <div class="tabs">
+      <button type="button" class="tab-btn active" data-tab="bookings">📅 예약 · 일정</button>
+      <button type="button" class="tab-btn" data-tab="photos">📸 사진 관리</button>
+      <button type="button" class="tab-btn" data-tab="reviews">💬 후기 · 설정</button>
+    </div>
+
+    <!-- 1. 예약 관리 -->
+    <section id="view-bookings" class="view-panel active">
+      <div class="grid-2">
+        <div class="card">
+          <h2 class="card-title">
+            <span id="form-heading">📝 새 예약 등록</span>
+            <button type="button" class="btn-ghost" id="btn-cancel-edit" style="display:none;">취소</button>
+          </h2>
+          <form id="booking-form">
+            <input type="hidden" id="b-id" />
+            <div class="row-2">
+              <div class="field"><label>반려견 이름</label><input id="b-pet" required placeholder="예: 요미, 두부" /></div>
+              <div class="field"><label>견종</label><input id="b-breed" placeholder="예: 말티즈" /></div>
+            </div>
+            <div class="row-2">
+              <div class="field"><label>보호자</label><input id="b-owner" placeholder="선택 입력" /></div>
+              <div class="field">
+                <label>상태</label>
+                <select id="b-status">
+                  <option value="confirmed">예약확정</option>
+                  <option value="inquiry">상담중</option>
+                  <option value="done">돌봄완료</option>
+                </select>
+              </div>
+            </div>
+            <div class="row-2">
+              <div class="field"><label>체크인</label><input id="b-checkin" type="date" required /></div>
+              <div class="field"><label>체크아웃</label><input id="b-checkout" type="date" required /></div>
+            </div>
+            <div class="row-2">
+              <div class="field">
+                <label>픽업 옵션</label>
+                <select id="b-pickup">
+                  <option value="0">없음 (0원)</option>
+                  <option value="3000">편도 (+3,000원)</option>
+                  <option value="5000">왕복 (+5,000원)</option>
+                </select>
+              </div>
+              <div class="field"><label>요금 (원)</label><input id="b-price" type="number" min="0" step="1000" value="20000" /></div>
+            </div>
+            <div class="field"><label>특이사항 · 메모</label><textarea id="b-note" placeholder="식사, 산책, 복용약 등"></textarea></div>
+            <button type="submit" class="btn-primary" id="btn-save-booking">예약 저장하기</button>
+          </form>
+        </div>
+
+        <div>
+          <div class="card">
+            <h2 class="card-title">
+              <span>📅 월간 예약 달력</span>
+              <button type="button" class="btn-ghost" id="btn-clear-date" style="display:none;">전체 날짜 보기</button>
+            </h2>
+            <div id="manage-calendar"></div>
+          </div>
+
+          <div class="card">
+            <h2 class="card-title">📋 예약 목록</h2>
+            <div class="filter-row" id="status-filters">
+              <button type="button" class="chip-btn selected" data-filter="all">전체</button>
+              <button type="button" class="chip-btn" data-filter="confirmed">예약확정</button>
+              <button type="button" class="chip-btn" data-filter="inquiry">상담중</button>
+              <button type="button" class="chip-btn" data-filter="done">돌봄완료</button>
+            </div>
+            <div id="booking-list"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. 사진 관리 -->
+    <section id="view-photos" class="view-panel">
+      <div class="card">
+        <h2 class="card-title">📸 새 돌봄 사진 올리기 (손님용 페이지에 즉시 반영)</h2>
+        <form id="photo-form">
+          <div class="row-2">
+            <div class="field"><label>사진 선택</label><input id="p-file" type="file" accept="image/*" required /></div>
+            <div class="field"><label>날짜</label><input id="p-date" type="date" required /></div>
+          </div>
+          <div class="field"><label>제목</label><input id="p-title" placeholder="예: 요미 아침 산책" required /></div>
+          <div class="field"><label>내용</label><input id="p-desc" placeholder="예: 컨디션 아주 좋고 밥도 잘 먹었어요" /></div>
+          <button type="submit" class="btn-primary" id="btn-upload-photo">사진 올리기</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">🖼️ 등록된 사진 목록</h2>
+        <div id="admin-photo-list"></div>
+      </div>
+    </section>
+
+    <!-- 3. 후기 관리 & 설정 -->
+    <section id="view-reviews" class="view-panel">
+      <div class="grid-2">
+        <div class="card">
+          <h2 class="card-title">💬 등록된 이용 후기</h2>
+          <div id="admin-review-list"></div>
+        </div>
+        <div class="card">
+          <h2 class="card-title">🔑 관리자 비밀번호 변경</h2>
+          <form id="pin-form">
+            <div class="field"><label>새 비밀번호 (4자리 이상)</label><input id="new-pin" type="password" inputmode="numeric" minlength="4" required /></div>
+            <button type="submit" class="btn-primary">비밀번호 변경하기</button>
+          </form>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const API_URL = "https://script.google.com/macros/s/AKfycbwOmj2rTstK7zJ0Ok6f-0exqAKnTLL3gtaO0mEYtWd5UXvhnLtNga9G4ML1eWO01PcL/exec";
+    function apiPost(action, payload) {
+      return fetch(API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(Object.assign({ action, pin: adminPin }, payload || {}))
+      })
+        .then(r => r.json())
+        .then(res => {
+          if (!res.ok) throw new Error(res.error || "요청에 실패했어요.");
+          return res.data;
+        });
+    }
+
+    let adminPin = sessionStorage.getItem("fp_admin_pin") || "";
+    let state = { bookings: [], photos: [], reviews: [] };
+    let calYear = new Date().getFullYear();
+    let calMonth = new Date().getMonth();
+    let selectedDate = null;
+    let statusFilter = "all";
+    let editingPhotoId = null;
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.style.display = "block";
+      setTimeout(() => { el.style.display = "none"; }, 2400);
+    }
+
+    function isoToday(offset) {
+      const d = new Date();
+      d.setDate(d.getDate() + (offset || 0));
+      return d.toISOString().slice(0, 10);
+    }
+
+    document.getElementById("b-checkin").value = isoToday(0);
+    document.getElementById("b-checkout").value = isoToday(1);
+    document.getElementById("p-date").value = isoToday(0);
+
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".view-panel").forEach(p => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById("view-" + btn.dataset.tab).classList.add("active");
+      });
+    });
+
+    function enterAdmin(pin) {
+      adminPin = pin;
+      apiPost("getAdminData", { pin })
+        .then(data => {
+          sessionStorage.setItem("fp_admin_pin", pin);
+          state = data;
+          document.getElementById("lock-screen").style.display = "none";
+          document.getElementById("app").style.display = "block";
+          renderAll();
+        })
+        .catch(err => {
+          adminPin = "";
+          sessionStorage.removeItem("fp_admin_pin");
+          document.getElementById("btn-login").disabled = false;
+          document.getElementById("btn-login").textContent = "들어가기";
+          showToast(err.message || "비밀번호를 확인해 주세요.");
+        });
+    }
+
+    if (adminPin) {
+      enterAdmin(adminPin);
+    }
+
+    document.getElementById("login-form").addEventListener("submit", e => {
+      e.preventDefault();
+      const pin = document.getElementById("pin-input").value.trim();
+      const btn = document.getElementById("btn-login");
+      btn.disabled = true;
+      btn.textContent = "확인 중...";
+      enterAdmin(pin);
+    });
+
+    document.getElementById("btn-refresh").addEventListener("click", () => enterAdmin(adminPin));
+
+    function renderAll() {
+      renderCalendar();
+      renderBookings();
+      renderPhotos();
+      renderReviews();
+    }
+
+    function bookingsOnDate(iso) {
+      return state.bookings.filter(b => iso >= (b.checkin || "") && iso <= (b.checkout || ""));
+    }
+
+    function renderCalendar() {
+      const container = document.getElementById("manage-calendar");
+      container.innerHTML = "";
+      const head = document.createElement("div");
+      head.className = "cal-head";
+      const title = document.createElement("strong");
+      title.textContent = `${calYear}년 ${calMonth + 1}월`;
+      const nav = document.createElement("div");
+      const prev = document.createElement("button");
+      prev.type = "button";
+      prev.className = "btn-ghost";
+      prev.textContent = "◀";
+      prev.onclick = () => { calMonth--; if (calMonth < 0) { calMonth = 11; calYear--; } renderCalendar(); renderBookings(); };
+      const next = document.createElement("button");
+      next.type = "button";
+      next.className = "btn-ghost";
+      next.textContent = "▶";
+      next.onclick = () => { calMonth++; if (calMonth > 11) { calMonth = 0; calYear++; } renderCalendar(); renderBookings(); };
+      nav.append(prev, document.createTextNode(" "), next);
+      head.append(title, nav);
+      container.appendChild(head);
+
+      const grid = document.createElement("div");
+      grid.className = "cal-grid";
+      ["일","월","화","수","목","금","토"].forEach(d => {
+        const el = document.createElement("div");
+        el.className = "cal-dow";
+        el.textContent = d;
+        grid.appendChild(el);
+      });
+      const first = new Date(calYear, calMonth, 1).getDay();
+      const days = new Date(calYear, calMonth + 1, 0).getDate();
+      const today = isoToday(0);
+
+      for (let i = 0; i < first; i++) {
+        const empty = document.createElement("div");
+        empty.className = "cal-day empty";
+        grid.appendChild(empty);
+      }
+      for (let d = 1; d <= days; d++) {
+        const iso = `${calYear}-${String(calMonth+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+        const matches = bookingsOnDate(iso);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "cal-day";
+        if (iso === today) btn.classList.add("today");
+        if (selectedDate === iso) btn.classList.add("selected");
+        const num = document.createElement("span");
+        num.textContent = String(d);
+        const dots = document.createElement("div");
+        dots.className = "dots";
+        matches.slice(0, 3).forEach(m => {
+          const dot = document.createElement("span");
+          dot.className = "dot " + (m.status || "confirmed");
+          dots.appendChild(dot);
+        });
+        btn.append(num, dots);
+        btn.onclick = () => {
+          selectedDate = selectedDate === iso ? null : iso;
+          document.getElementById("btn-clear-date").style.display = selectedDate ? "inline-block" : "none";
+          renderCalendar();
+          renderBookings();
+        };
+        grid.appendChild(btn);
+      }
+      container.appendChild(grid);
+
+      const legend = document.createElement("div");
+      legend.className = "cal-legend";
+      [{ cls: "confirmed", text: "예약확정" }, { cls: "inquiry", text: "상담중" }, { cls: "done", text: "돌봄완료" }].forEach(it => {
+        const sp = document.createElement("span");
+        const dot = document.createElement("i");
+        dot.className = "dot " + it.cls;
+        sp.append(dot, document.createTextNode(it.text));
+        legend.appendChild(sp);
+      });
+
+      const monthStart = `${calYear}-${String(calMonth+1).padStart(2,"0")}-01`;
+      const monthEnd = `${calYear}-${String(calMonth+1).padStart(2,"0")}-${String(days).padStart(2,"0")}`;
+      const monthTotal = state.bookings
+        .filter(b => (b.status === "confirmed" || b.status === "done") && (b.checkin || "") <= monthEnd && (b.checkout || "") >= monthStart)
+        .reduce((s, b) => s + (Number(b.price) || 0), 0);
+      const totalEl = document.createElement("span");
+      totalEl.className = "cal-total";
+      totalEl.textContent = `합계 : ${monthTotal.toLocaleString("ko-KR")}원`;
+      legend.appendChild(totalEl);
+      container.appendChild(legend);
+    }
+
+    document.getElementById("btn-clear-date").onclick = () => {
+      selectedDate = null;
+      document.getElementById("btn-clear-date").style.display = "none";
+      renderCalendar();
+      renderBookings();
+    };
+
+    document.querySelectorAll("#status-filters .chip-btn").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll("#status-filters .chip-btn").forEach(b => b.classList.remove("selected"));
+        btn.classList.add("selected");
+        statusFilter = btn.dataset.filter;
+        renderBookings();
+      };
+    });
+
+    function renderBookings() {
+      const box = document.getElementById("booking-list");
+      let list = state.bookings.slice();
+      if (statusFilter !== "all") list = list.filter(b => b.status === statusFilter);
+      if (selectedDate) list = list.filter(b => selectedDate >= b.checkin && selectedDate <= b.checkout);
+      list.sort((a, b) => (b.checkin || "").localeCompare(a.checkin || ""));
+      box.innerHTML = "";
+      if (!list.length) {
+        box.innerHTML = '<div style="text-align:center;color:var(--text-3);padding:20px;font-size:13px;">해당하는 예약이 없어요.</div>';
+        return;
+      }
+      const statusMap = { confirmed: "예약확정", inquiry: "상담중", done: "돌봄완료" };
+      list.forEach(b => {
+        const el = document.createElement("div");
+        el.className = "booking-item";
+        const head = document.createElement("div");
+        head.className = "booking-head";
+        const title = document.createElement("strong");
+        title.textContent = b.pet + (b.breed ? ` (${b.breed})` : "");
+        const badge = document.createElement("span");
+        badge.className = "badge " + b.status;
+        badge.textContent = statusMap[b.status] || b.status;
+        head.append(title, badge);
+
+        const info = document.createElement("div");
+        info.style.fontSize = "13px";
+        info.style.color = "var(--text-2)";
+        info.textContent = `${b.checkin} ~ ${b.checkout} · ${Number(b.price || 0).toLocaleString()}원` + (b.owner ? ` · ${b.owner}` : "");
+
+        const note = document.createElement("div");
+        note.style.fontSize = "12.5px";
+        note.style.color = "var(--text-3)";
+        note.textContent = b.note || "";
+
+        const actions = document.createElement("div");
+        actions.style.display = "flex";
+        actions.style.gap = "6px";
+        actions.style.marginTop = "8px";
+        const editBtn = document.createElement("button");
+        editBtn.type = "button";
+        editBtn.className = "btn-ghost";
+        editBtn.textContent = "수정";
+        editBtn.onclick = () => {
+          document.getElementById("b-id").value = b.id;
+          document.getElementById("b-pet").value = b.pet;
+          document.getElementById("b-breed").value = b.breed;
+          document.getElementById("b-owner").value = b.owner;
+          document.getElementById("b-status").value = b.status;
+          document.getElementById("b-checkin").value = b.checkin;
+          document.getElementById("b-checkout").value = b.checkout;
+          document.getElementById("b-pickup").value = String(b.pickup || 0);
+          document.getElementById("b-price").value = String(b.price || 0);
+          document.getElementById("b-note").value = b.note || "";
+          document.getElementById("form-heading").textContent = "✏️ 예약 수정";
+          document.getElementById("btn-cancel-edit").style.display = "inline-block";
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        };
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "btn-danger";
+        delBtn.textContent = "삭제";
+        delBtn.onclick = () => {
+          delBtn.disabled = true;
+          apiPost("deleteBooking", { id: b.id }).then(() => {
+            state.bookings = state.bookings.filter(x => x.id !== b.id);
+            renderCalendar();
+            renderBookings();
+            showToast("예약을 삭제했어요.");
+          }).catch(err => { delBtn.disabled = false; showToast(err.message); });
+        };
+        actions.append(editBtn, delBtn);
+        el.append(head, info);
+        if (b.note) el.appendChild(note);
+        el.appendChild(actions);
+        box.appendChild(el);
+      });
+    }
+
+    document.getElementById("btn-cancel-edit").onclick = () => {
+      document.getElementById("booking-form").reset();
+      document.getElementById("b-id").value = "";
+      document.getElementById("b-checkin").value = isoToday(0);
+      document.getElementById("b-checkout").value = isoToday(1);
+      document.getElementById("b-price").value = "20000";
+      document.getElementById("form-heading").textContent = "📝 새 예약 등록";
+      document.getElementById("btn-cancel-edit").style.display = "none";
+    };
+
+    document.getElementById("booking-form").addEventListener("submit", e => {
+      e.preventDefault();
+      const btn = document.getElementById("btn-save-booking");
+      btn.disabled = true;
+      btn.textContent = "저장 중...";
+      const payload = {
+        id: document.getElementById("b-id").value,
+        pet: document.getElementById("b-pet").value.trim(),
+        breed: document.getElementById("b-breed").value.trim(),
+        owner: document.getElementById("b-owner").value.trim(),
+        status: document.getElementById("b-status").value,
+        checkin: document.getElementById("b-checkin").value,
+        checkout: document.getElementById("b-checkout").value,
+        pickup: Number(document.getElementById("b-pickup").value),
+        price: Number(document.getElementById("b-price").value),
+        note: document.getElementById("b-note").value.trim()
+      };
+      apiPost("saveBooking", { booking: payload })
+        .then(savedId => {
+          payload.id = savedId;
+          const idx = state.bookings.findIndex(x => x.id === savedId);
+          if (idx >= 0) state.bookings[idx] = payload;
+          else state.bookings.push(payload);
+          document.getElementById("btn-cancel-edit").click();
+          btn.disabled = false;
+          btn.textContent = "예약 저장하기";
+          renderCalendar();
+          renderBookings();
+          showToast("예약을 저장했어요!");
+        })
+        .catch(err => {
+          btn.disabled = false;
+          btn.textContent = "예약 저장하기";
+          showToast(err.message || "저장에 실패했어요.");
+        });
+    });
+
+    function resizeImage(file, maxW) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = ev => {
+          const img = new Image();
+          img.onload = () => {
+            let w = img.width, h = img.height;
+            if (w > maxW) { h = Math.round(h * maxW / w); w = maxW; }
+            const canvas = document.createElement("canvas");
+            canvas.width = w;
+            canvas.height = h;
+            canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+            resolve(canvas.toDataURL("image/jpeg", 0.82));
+          };
+          img.onerror = reject;
+          img.src = ev.target.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    document.getElementById("photo-form").addEventListener("submit", async e => {
+      e.preventDefault();
+      const file = document.getElementById("p-file").files[0];
+      if (!file) return;
+      const btn = document.getElementById("btn-upload-photo");
+      btn.disabled = true;
+      btn.textContent = "구글 드라이브에 올리는 중...";
+      try {
+        const src = await resizeImage(file, 960);
+        const payload = {
+          src,
+          date: document.getElementById("p-date").value,
+          title: document.getElementById("p-title").value.trim(),
+          desc: document.getElementById("p-desc").value.trim()
+        };
+        apiPost("uploadPhoto", { photo: payload })
+          .then(saved => {
+            state.photos.unshift(saved);
+            document.getElementById("photo-form").reset();
+            document.getElementById("p-date").value = isoToday(0);
+            btn.disabled = false;
+            btn.textContent = "사진 올리기";
+            renderPhotos();
+            showToast("사진을 올렸어요! 손님용 페이지에도 바로 반영됩니다.");
+          })
+          .catch(err => {
+            btn.disabled = false;
+            btn.textContent = "사진 올리기";
+            showToast(err.message || "업로드에 실패했어요.");
+          });
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = "사진 올리기";
+        showToast("이미지 처리 중 오류가 났어요.");
+      }
+    });
+
+    function renderPhotos() {
+      const box = document.getElementById("admin-photo-list");
+      box.innerHTML = "";
+      if (!state.photos.length) {
+        box.innerHTML = '<div style="text-align:center;color:var(--text-3);padding:20px;">올린 사진이 없어요.</div>';
+        return;
+      }
+      box.className = "photo-grid";
+      state.photos.forEach(p => {
+        const card = document.createElement("div");
+        card.className = "photo-card";
+        const img = document.createElement("img");
+        img.src = p.src;
+        const body = document.createElement("div");
+        body.className = "photo-body";
+
+        if (editingPhotoId === p.id) {
+          const dIn = document.createElement("input"); dIn.type = "date"; dIn.value = p.date || ""; dIn.style.width = "100%"; dIn.style.marginBottom = "4px";
+          const tIn = document.createElement("input"); tIn.value = p.title || ""; tIn.placeholder = "제목"; tIn.style.width = "100%"; tIn.style.marginBottom = "4px";
+          const cIn = document.createElement("input"); cIn.value = p.desc || ""; cIn.placeholder = "내용"; cIn.style.width = "100%"; cIn.style.marginBottom = "6px";
+          const saveBtn = document.createElement("button"); saveBtn.type = "button"; saveBtn.className = "btn-primary"; saveBtn.textContent = "저장"; saveBtn.style.padding = "6px";
+          saveBtn.onclick = () => {
+            apiPost("updatePhoto", { photo: { id: p.id, date: dIn.value, title: tIn.value.trim(), desc: cIn.value.trim() } })
+              .then(() => {
+                p.date = dIn.value; p.title = tIn.value.trim(); p.desc = cIn.value.trim();
+                editingPhotoId = null;
+                renderPhotos();
+                showToast("사진 정보를 수정했어요!");
+              }).catch(err => showToast(err.message));
+          };
+          const cancelBtn = document.createElement("button"); cancelBtn.type = "button"; cancelBtn.className = "btn-ghost"; cancelBtn.textContent = "취소"; cancelBtn.style.marginTop = "4px";
+          cancelBtn.onclick = () => { editingPhotoId = null; renderPhotos(); };
+          body.append(dIn, tIn, cIn, saveBtn, cancelBtn);
+        } else {
+          const dt = document.createElement("div"); dt.style.fontSize = "11px"; dt.style.color = "var(--text-3)"; dt.textContent = p.date || "";
+          const tt = document.createElement("div"); tt.style.fontWeight = "800"; tt.style.fontSize = "13.5px"; tt.textContent = p.title || "";
+          const ds = document.createElement("div"); ds.style.fontSize = "12px"; ds.style.color = "var(--text-2)"; ds.textContent = p.desc || "";
+          const btns = document.createElement("div"); btns.style.display = "flex"; btns.style.gap = "6px"; btns.style.marginTop = "8px";
+          const editBtn = document.createElement("button"); editBtn.type = "button"; editBtn.className = "btn-ghost"; editBtn.textContent = "수정";
+          editBtn.onclick = () => { editingPhotoId = p.id; renderPhotos(); };
+          const delBtn = document.createElement("button"); delBtn.type = "button"; delBtn.className = "btn-danger"; delBtn.textContent = "삭제";
+          delBtn.onclick = () => {
+            delBtn.disabled = true;
+            apiPost("deletePhoto", { id: p.id }).then(() => {
+              state.photos = state.photos.filter(x => x.id !== p.id);
+              renderPhotos();
+              showToast("사진을 삭제했어요.");
+            }).catch(err => { delBtn.disabled = false; showToast(err.message); });
+          };
+          btns.append(editBtn, delBtn);
+          body.append(dt, tt, ds, btns);
+        }
+        card.append(img, body);
+        box.appendChild(card);
+      });
+    }
+
+    function renderReviews() {
+      const box = document.getElementById("admin-review-list");
+      box.innerHTML = "";
+      if (!state.reviews.length) {
+        box.innerHTML = '<div style="text-align:center;color:var(--text-3);padding:20px;">등록된 후기가 없어요.</div>';
+        return;
+      }
+      state.reviews.forEach(r => {
+        const item = document.createElement("div");
+        item.className = "review-item";
+        const head = document.createElement("div");
+        head.style.display = "flex"; head.style.justifyContent = "space-between"; head.style.marginBottom = "4px";
+        const pet = document.createElement("strong"); pet.textContent = `${r.pet} (${"★".repeat(r.rating || 5)})`;
+        const delBtn = document.createElement("button"); delBtn.type = "button"; delBtn.className = "btn-danger"; delBtn.textContent = "삭제";
+        delBtn.onclick = () => {
+          apiPost("deleteReview", { id: r.id }).then(() => {
+            state.reviews = state.reviews.filter(x => x.id !== r.id);
+            renderReviews();
+            showToast("후기를 삭제했어요.");
+          }).catch(err => showToast(err.message));
+        };
+        head.append(pet, delBtn);
+        const txt = document.createElement("div"); txt.style.fontSize = "13px"; txt.textContent = r.content;
+        const dt = document.createElement("div"); dt.style.fontSize = "11px"; dt.style.color = "var(--text-3)"; dt.style.marginTop = "4px"; dt.textContent = r.date;
+        item.append(head, txt, dt);
+        box.appendChild(item);
+      });
+    }
+
+    document.getElementById("pin-form").addEventListener("submit", e => {
+      e.preventDefault();
+      const np = document.getElementById("new-pin").value.trim();
+      apiPost("changeAdminPin", { newPin: np })
+        .then(() => {
+          adminPin = np;
+          sessionStorage.setItem("fp_admin_pin", np);
+          document.getElementById("pin-form").reset();
+          showToast("비밀번호를 변경했어요!");
+        })
+        .catch(err => showToast(err.message || "변경 실패"));
+    });
+  </script>
+</body>
+</html>
