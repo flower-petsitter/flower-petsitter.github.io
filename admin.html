@@ -4,6 +4,13 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>꽃님이네 펫시터 예약관리</title>
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="꽃님이네 펫시터 · 예약 및 돌봄 관리" />
+  <meta property="og:description" content="월간 예약 달력 · 돌봄 사진 관리 · 이용 후기 관리" />
+  <meta property="og:url" content="https://flower-petsitter.github.io/admin.html" />
+  <meta property="og:image" content="https://flower-petsitter.github.io/og-admin.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
   <style>
     :root {
       --bg: #f6f4f2;
@@ -244,26 +251,57 @@
       font-size: 13px;
       font-weight: 700;
       display: none;
-      z-index: 999;
+      z-index: 1001;
     }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 1000;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      width: 100%;
+      max-width: 340px;
+      background: var(--surface);
+      border-radius: 20px;
+      padding: 22px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.2);
+      text-align: center;
+    }
+    .modal-box h3 { margin: 0 0 6px; font-size: 18px; }
+    .modal-box p { margin: 0 0 14px; font-size: 13px; color: var(--text-2); }
   </style>
 </head>
 <body>
-  <div id="lock-screen" class="lock-box">
-    <h1>🔐 관리자 로그인</h1>
-    <p>꽃님이네 펫시터 예약관리 페이지입니다.</p>
-    <form id="login-form">
-      <div class="field">
-        <input id="pin-input" type="password" inputmode="numeric" placeholder="관리자 비밀번호 입력" required />
-      </div>
-      <button type="submit" class="btn-primary" id="btn-login">들어가기</button>
-    </form>
+  <div id="pin-modal" class="modal-backdrop">
+    <div class="modal-box">
+      <h3>🔐 관리자 로그인</h3>
+      <p>등록·수정·삭제를 하려면 관리자 비밀번호를 입력해 주세요.</p>
+      <form id="login-form">
+        <div class="field">
+          <input id="pin-input" type="password" inputmode="numeric" placeholder="관리자 비밀번호 입력" required />
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn-ghost" id="btn-cancel-login" style="flex:1;padding:11px;">취소</button>
+          <button type="submit" class="btn-primary" id="btn-login" style="flex:2;">확인</button>
+        </div>
+      </form>
+    </div>
   </div>
 
-  <div id="app" class="wrap" style="display:none;">
+  <div id="app" class="wrap">
     <div class="topbar">
       <h1>🐾 꽃님이네 펫시터 관리자</h1>
-      <div style="display:flex;gap:6px;"><a href="index.html" class="btn-ghost" style="text-decoration:none;">🏡 손님용</a><button type="button" class="btn-ghost" id="btn-refresh">새로고침</button></div>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <button type="button" class="btn-ghost" id="btn-auth-status">🔒 로그인</button>
+        <a href="index.html" class="btn-ghost" style="text-decoration:none;">🏡 손님용</a>
+        <button type="button" class="btn-ghost" id="btn-refresh">새로고침</button>
+      </div>
     </div>
 
     <div class="tabs">
@@ -283,7 +321,7 @@
           <form id="booking-form">
             <input type="hidden" id="b-id" />
             <div class="row-2">
-              <div class="field"><label>반려견 이름</label><input id="b-pet" required placeholder="예: 요미, 두부" /></div>
+              <div class="field"><label>반려견 이름</label><input id="b-pet" required placeholder="예: 꽃님이, 소원이" /></div>
               <div class="field"><label>견종</label><input id="b-breed" placeholder="예: 말티즈" /></div>
             </div>
             <div class="row-2">
@@ -349,7 +387,7 @@
             <div class="field"><label>사진 선택</label><input id="p-file" type="file" accept="image/*" required /></div>
             <div class="field"><label>날짜</label><input id="p-date" type="date" required /></div>
           </div>
-          <div class="field"><label>제목</label><input id="p-title" placeholder="예: 요미 아침 산책" required /></div>
+          <div class="field"><label>제목</label><input id="p-title" placeholder="예: 꽃님이 아침 산책" required /></div>
           <div class="field"><label>내용</label><input id="p-desc" placeholder="예: 컨디션 아주 좋고 밥도 잘 먹었어요" /></div>
           <button type="submit" class="btn-primary" id="btn-upload-photo">사진 올리기</button>
         </form>
@@ -383,6 +421,31 @@
 
   <script>
     const API_URL = "https://script.google.com/macros/s/AKfycbwOmj2rTstK7zJ0Ok6f-0exqAKnTLL3gtaO0mEYtWd5UXvhnLtNga9G4ML1eWO01PcL/exec";
+    let adminPin = sessionStorage.getItem("fp_admin_pin") || "";
+    let pendingAction = null;
+
+    function updateAuthBadge() {
+      const btn = document.getElementById("btn-auth-status");
+      btn.textContent = adminPin ? "🔓 로그인됨" : "🔒 로그인";
+    }
+
+    function openPinModal(onSuccess) {
+      pendingAction = onSuccess || null;
+      document.getElementById("pin-input").value = "";
+      document.getElementById("btn-login").disabled = false;
+      document.getElementById("btn-login").textContent = "확인";
+      document.getElementById("pin-modal").classList.add("open");
+      setTimeout(() => document.getElementById("pin-input").focus(), 50);
+    }
+
+    function ensureAuth(onAuthed) {
+      if (adminPin) {
+        onAuthed();
+      } else {
+        openPinModal(onAuthed);
+      }
+    }
+
     function apiPost(action, payload) {
       return fetch(API_URL, {
         method: "POST",
@@ -391,12 +454,18 @@
       })
         .then(r => r.json())
         .then(res => {
-          if (!res.ok) throw new Error(res.error || "요청에 실패했어요.");
+          if (!res.ok) {
+            if ((res.error || "").includes("비밀번호")) {
+              adminPin = "";
+              sessionStorage.removeItem("fp_admin_pin");
+              updateAuthBadge();
+            }
+            throw new Error(res.error || "요청에 실패했어요.");
+          }
           return res.data;
         });
     }
 
-    let adminPin = sessionStorage.getItem("fp_admin_pin") || "";
     let state = { bookings: [], photos: [], reviews: [] };
     let calYear = new Date().getFullYear();
     let calMonth = new Date().getMonth();
@@ -430,28 +499,35 @@
       });
     });
 
-    function enterAdmin(pin) {
-      adminPin = pin;
-      apiPost("getAdminData", { pin })
-        .then(data => {
-          sessionStorage.setItem("fp_admin_pin", pin);
-          state = data;
-          document.getElementById("lock-screen").style.display = "none";
-          document.getElementById("app").style.display = "block";
+    function loadAdminView() {
+      fetch(API_URL + "?api=admin_view")
+        .then(r => r.json())
+        .then(res => {
+          if (!res.ok) throw new Error(res.error || "데이터를 불러오지 못했어요.");
+          state = res.data;
           renderAll();
         })
-        .catch(err => {
-          adminPin = "";
-          sessionStorage.removeItem("fp_admin_pin");
-          document.getElementById("btn-login").disabled = false;
-          document.getElementById("btn-login").textContent = "들어가기";
-          showToast(err.message || "비밀번호를 확인해 주세요.");
-        });
+        .catch(err => showToast(err.message || "불러오기 실패"));
     }
 
-    if (adminPin) {
-      enterAdmin(adminPin);
-    }
+    updateAuthBadge();
+    loadAdminView();
+
+    document.getElementById("btn-auth-status").addEventListener("click", () => {
+      if (adminPin) {
+        adminPin = "";
+        sessionStorage.removeItem("fp_admin_pin");
+        updateAuthBadge();
+        showToast("로그아웃 되었어요.");
+      } else {
+        openPinModal();
+      }
+    });
+
+    document.getElementById("btn-cancel-login").addEventListener("click", () => {
+      pendingAction = null;
+      document.getElementById("pin-modal").classList.remove("open");
+    });
 
     document.getElementById("login-form").addEventListener("submit", e => {
       e.preventDefault();
@@ -459,10 +535,27 @@
       const btn = document.getElementById("btn-login");
       btn.disabled = true;
       btn.textContent = "확인 중...";
-      enterAdmin(pin);
+      const prevPin = adminPin;
+      adminPin = pin;
+      apiPost("verifyAdmin", { pin })
+        .then(() => {
+          sessionStorage.setItem("fp_admin_pin", pin);
+          updateAuthBadge();
+          document.getElementById("pin-modal").classList.remove("open");
+          const next = pendingAction;
+          pendingAction = null;
+          if (next) next();
+          else showToast("관리자 로그인 완료!");
+        })
+        .catch(err => {
+          adminPin = prevPin;
+          btn.disabled = false;
+          btn.textContent = "확인";
+          showToast(err.message || "비밀번호를 확인해 주세요.");
+        });
     });
 
-    document.getElementById("btn-refresh").addEventListener("click", () => enterAdmin(adminPin));
+    document.getElementById("btn-refresh").addEventListener("click", () => loadAdminView());
 
     function renderAll() {
       renderCalendar();
@@ -642,13 +735,15 @@
         delBtn.className = "btn-danger";
         delBtn.textContent = "삭제";
         delBtn.onclick = () => {
-          delBtn.disabled = true;
-          apiPost("deleteBooking", { id: b.id }).then(() => {
-            state.bookings = state.bookings.filter(x => x.id !== b.id);
-            renderCalendar();
-            renderBookings();
-            showToast("예약을 삭제했어요.");
-          }).catch(err => { delBtn.disabled = false; showToast(err.message); });
+          ensureAuth(() => {
+            delBtn.disabled = true;
+            apiPost("deleteBooking", { id: b.id }).then(() => {
+              state.bookings = state.bookings.filter(x => x.id !== b.id);
+              renderCalendar();
+              renderBookings();
+              showToast("예약을 삭제했어요.");
+            }).catch(err => { delBtn.disabled = false; showToast(err.message); });
+          });
         };
         actions.append(editBtn, delBtn);
         el.append(head, info);
@@ -670,39 +765,41 @@
 
     document.getElementById("booking-form").addEventListener("submit", e => {
       e.preventDefault();
-      const btn = document.getElementById("btn-save-booking");
-      btn.disabled = true;
-      btn.textContent = "저장 중...";
-      const payload = {
-        id: document.getElementById("b-id").value,
-        pet: document.getElementById("b-pet").value.trim(),
-        breed: document.getElementById("b-breed").value.trim(),
-        owner: document.getElementById("b-owner").value.trim(),
-        status: document.getElementById("b-status").value,
-        checkin: document.getElementById("b-checkin").value,
-        checkout: document.getElementById("b-checkout").value,
-        pickup: Number(document.getElementById("b-pickup").value),
-        price: Number(document.getElementById("b-price").value),
-        note: document.getElementById("b-note").value.trim()
-      };
-      apiPost("saveBooking", { booking: payload })
-        .then(savedId => {
-          payload.id = savedId;
-          const idx = state.bookings.findIndex(x => x.id === savedId);
-          if (idx >= 0) state.bookings[idx] = payload;
-          else state.bookings.push(payload);
-          document.getElementById("btn-cancel-edit").click();
-          btn.disabled = false;
-          btn.textContent = "예약 저장하기";
-          renderCalendar();
-          renderBookings();
-          showToast("예약을 저장했어요!");
-        })
-        .catch(err => {
-          btn.disabled = false;
-          btn.textContent = "예약 저장하기";
-          showToast(err.message || "저장에 실패했어요.");
-        });
+      ensureAuth(() => {
+        const btn = document.getElementById("btn-save-booking");
+        btn.disabled = true;
+        btn.textContent = "저장 중...";
+        const payload = {
+          id: document.getElementById("b-id").value,
+          pet: document.getElementById("b-pet").value.trim(),
+          breed: document.getElementById("b-breed").value.trim(),
+          owner: document.getElementById("b-owner").value.trim(),
+          status: document.getElementById("b-status").value,
+          checkin: document.getElementById("b-checkin").value,
+          checkout: document.getElementById("b-checkout").value,
+          pickup: Number(document.getElementById("b-pickup").value),
+          price: Number(document.getElementById("b-price").value),
+          note: document.getElementById("b-note").value.trim()
+        };
+        apiPost("saveBooking", { booking: payload })
+          .then(savedId => {
+            payload.id = savedId;
+            const idx = state.bookings.findIndex(x => x.id === savedId);
+            if (idx >= 0) state.bookings[idx] = payload;
+            else state.bookings.push(payload);
+            document.getElementById("btn-cancel-edit").click();
+            btn.disabled = false;
+            btn.textContent = "예약 저장하기";
+            renderCalendar();
+            renderBookings();
+            showToast("예약을 저장했어요!");
+          })
+          .catch(err => {
+            btn.disabled = false;
+            btn.textContent = "예약 저장하기";
+            showToast(err.message || "저장에 실패했어요.");
+          });
+      });
     });
 
     function resizeImage(file, maxW) {
@@ -727,41 +824,43 @@
       });
     }
 
-    document.getElementById("photo-form").addEventListener("submit", async e => {
+    document.getElementById("photo-form").addEventListener("submit", e => {
       e.preventDefault();
       const file = document.getElementById("p-file").files[0];
       if (!file) return;
-      const btn = document.getElementById("btn-upload-photo");
-      btn.disabled = true;
-      btn.textContent = "구글 드라이브에 올리는 중...";
-      try {
-        const src = await resizeImage(file, 960);
-        const payload = {
-          src,
-          date: document.getElementById("p-date").value,
-          title: document.getElementById("p-title").value.trim(),
-          desc: document.getElementById("p-desc").value.trim()
-        };
-        apiPost("uploadPhoto", { photo: payload })
-          .then(saved => {
-            state.photos.unshift(saved);
-            document.getElementById("photo-form").reset();
-            document.getElementById("p-date").value = isoToday(0);
-            btn.disabled = false;
-            btn.textContent = "사진 올리기";
-            renderPhotos();
-            showToast("사진을 올렸어요! 손님용 페이지에도 바로 반영됩니다.");
-          })
-          .catch(err => {
-            btn.disabled = false;
-            btn.textContent = "사진 올리기";
-            showToast(err.message || "업로드에 실패했어요.");
-          });
-      } catch (err) {
-        btn.disabled = false;
-        btn.textContent = "사진 올리기";
-        showToast("이미지 처리 중 오류가 났어요.");
-      }
+      ensureAuth(async () => {
+        const btn = document.getElementById("btn-upload-photo");
+        btn.disabled = true;
+        btn.textContent = "구글 드라이브에 올리는 중...";
+        try {
+          const src = await resizeImage(file, 960);
+          const payload = {
+            src,
+            date: document.getElementById("p-date").value,
+            title: document.getElementById("p-title").value.trim(),
+            desc: document.getElementById("p-desc").value.trim()
+          };
+          apiPost("uploadPhoto", { photo: payload })
+            .then(saved => {
+              state.photos.unshift(saved);
+              document.getElementById("photo-form").reset();
+              document.getElementById("p-date").value = isoToday(0);
+              btn.disabled = false;
+              btn.textContent = "사진 올리기";
+              renderPhotos();
+              showToast("사진을 올렸어요! 손님용 페이지에도 바로 반영됩니다.");
+            })
+            .catch(err => {
+              btn.disabled = false;
+              btn.textContent = "사진 올리기";
+              showToast(err.message || "업로드에 실패했어요.");
+            });
+        } catch (err) {
+          btn.disabled = false;
+          btn.textContent = "사진 올리기";
+          showToast("이미지 처리 중 오류가 났어요.");
+        }
+      });
     });
 
     function renderPhotos() {
@@ -786,13 +885,15 @@
           const cIn = document.createElement("input"); cIn.value = p.desc || ""; cIn.placeholder = "내용"; cIn.style.width = "100%"; cIn.style.marginBottom = "6px";
           const saveBtn = document.createElement("button"); saveBtn.type = "button"; saveBtn.className = "btn-primary"; saveBtn.textContent = "저장"; saveBtn.style.padding = "6px";
           saveBtn.onclick = () => {
-            apiPost("updatePhoto", { photo: { id: p.id, date: dIn.value, title: tIn.value.trim(), desc: cIn.value.trim() } })
-              .then(() => {
-                p.date = dIn.value; p.title = tIn.value.trim(); p.desc = cIn.value.trim();
-                editingPhotoId = null;
-                renderPhotos();
-                showToast("사진 정보를 수정했어요!");
-              }).catch(err => showToast(err.message));
+            ensureAuth(() => {
+              apiPost("updatePhoto", { photo: { id: p.id, date: dIn.value, title: tIn.value.trim(), desc: cIn.value.trim() } })
+                .then(() => {
+                  p.date = dIn.value; p.title = tIn.value.trim(); p.desc = cIn.value.trim();
+                  editingPhotoId = null;
+                  renderPhotos();
+                  showToast("사진 정보를 수정했어요!");
+                }).catch(err => showToast(err.message));
+            });
           };
           const cancelBtn = document.createElement("button"); cancelBtn.type = "button"; cancelBtn.className = "btn-ghost"; cancelBtn.textContent = "취소"; cancelBtn.style.marginTop = "4px";
           cancelBtn.onclick = () => { editingPhotoId = null; renderPhotos(); };
@@ -806,12 +907,14 @@
           editBtn.onclick = () => { editingPhotoId = p.id; renderPhotos(); };
           const delBtn = document.createElement("button"); delBtn.type = "button"; delBtn.className = "btn-danger"; delBtn.textContent = "삭제";
           delBtn.onclick = () => {
-            delBtn.disabled = true;
-            apiPost("deletePhoto", { id: p.id }).then(() => {
-              state.photos = state.photos.filter(x => x.id !== p.id);
-              renderPhotos();
-              showToast("사진을 삭제했어요.");
-            }).catch(err => { delBtn.disabled = false; showToast(err.message); });
+            ensureAuth(() => {
+              delBtn.disabled = true;
+              apiPost("deletePhoto", { id: p.id }).then(() => {
+                state.photos = state.photos.filter(x => x.id !== p.id);
+                renderPhotos();
+                showToast("사진을 삭제했어요.");
+              }).catch(err => { delBtn.disabled = false; showToast(err.message); });
+            });
           };
           btns.append(editBtn, delBtn);
           body.append(dt, tt, ds, btns);
@@ -836,11 +939,13 @@
         const pet = document.createElement("strong"); pet.textContent = `${r.pet} (${"★".repeat(r.rating || 5)})`;
         const delBtn = document.createElement("button"); delBtn.type = "button"; delBtn.className = "btn-danger"; delBtn.textContent = "삭제";
         delBtn.onclick = () => {
-          apiPost("deleteReview", { id: r.id }).then(() => {
-            state.reviews = state.reviews.filter(x => x.id !== r.id);
-            renderReviews();
-            showToast("후기를 삭제했어요.");
-          }).catch(err => showToast(err.message));
+          ensureAuth(() => {
+            apiPost("deleteReview", { id: r.id }).then(() => {
+              state.reviews = state.reviews.filter(x => x.id !== r.id);
+              renderReviews();
+              showToast("후기를 삭제했어요.");
+            }).catch(err => showToast(err.message));
+          });
         };
         head.append(pet, delBtn);
         const txt = document.createElement("div"); txt.style.fontSize = "13px"; txt.textContent = r.content;
@@ -853,14 +958,17 @@
     document.getElementById("pin-form").addEventListener("submit", e => {
       e.preventDefault();
       const np = document.getElementById("new-pin").value.trim();
-      apiPost("changeAdminPin", { newPin: np })
-        .then(() => {
-          adminPin = np;
-          sessionStorage.setItem("fp_admin_pin", np);
-          document.getElementById("pin-form").reset();
-          showToast("비밀번호를 변경했어요!");
-        })
-        .catch(err => showToast(err.message || "변경 실패"));
+      ensureAuth(() => {
+        apiPost("changeAdminPin", { newPin: np })
+          .then(() => {
+            adminPin = np;
+            sessionStorage.setItem("fp_admin_pin", np);
+            updateAuthBadge();
+            document.getElementById("pin-form").reset();
+            showToast("비밀번호를 변경했어요!");
+          })
+          .catch(err => showToast(err.message || "변경 실패"));
+      });
     });
   </script>
 </body>
