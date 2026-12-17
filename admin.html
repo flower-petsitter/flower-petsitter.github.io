@@ -39,18 +39,33 @@
       padding-bottom: 48px;
     }
     .wrap { max-width: 980px; margin: 0 auto; padding: 16px; }
+    .lock-screen {
+      position: fixed;
+      inset: 0;
+      background: var(--bg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 2000;
+      overflow-y: auto;
+    }
+    .lock-screen[hidden] { display: none !important; }
     .lock-box {
+      width: 100%;
       max-width: 360px;
-      margin: 80px auto;
       background: var(--surface);
       border: 1px solid var(--line);
       border-radius: 20px;
-      padding: 24px;
+      padding: 26px 22px;
       box-shadow: var(--shadow);
       text-align: center;
     }
-    .lock-box h1 { margin: 0 0 6px; font-size: 20px; }
+    .lock-box h1 { margin: 0 0 4px; font-size: 19px; font-weight: 800; }
     .lock-box p { margin: 0 0 16px; font-size: 13px; color: var(--text-2); }
+    .lock-msg { min-height: 18px; margin-top: 10px; font-size: 12.5px; font-weight: 700; color: var(--red); }
+    #app[hidden] { display: none !important; }
+    .loading-note { text-align: center; color: var(--text-3); padding: 22px; font-size: 13px; }
     .topbar {
       display: flex;
       justify-content: space-between;
@@ -253,56 +268,36 @@
       display: none;
       z-index: 1001;
     }
-    .modal-backdrop {
-      position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.45);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-      z-index: 1000;
-    }
-    .modal-backdrop.open { display: flex; }
-    .modal-box {
-      width: 100%;
-      max-width: 340px;
-      background: var(--surface);
-      border-radius: 20px;
-      padding: 22px;
-      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.2);
-      text-align: center;
-    }
-    .modal-box h3 { margin: 0 0 6px; font-size: 18px; }
-    .modal-box p { margin: 0 0 14px; font-size: 13px; color: var(--text-2); }
   </style>
 </head>
 <body>
-  <div id="pin-modal" class="modal-backdrop">
-    <div class="modal-box">
-      <h3>🔐 관리자 로그인</h3>
-      <p>등록·수정·삭제를 하려면 관리자 비밀번호를 입력해 주세요.</p>
-      <form id="login-form">
+  <div id="lock-screen" class="lock-screen">
+    <div class="lock-box">
+      <div style="font-size:34px;line-height:1;margin-bottom:10px;">🔒</div>
+      <h1>꽃님이네 펫시터</h1>
+      <p>관리자 페이지입니다. 비밀번호를 입력해 주세요.</p>
+      <form id="lock-form">
         <div class="field">
-          <input id="pin-input" type="password" inputmode="numeric" placeholder="관리자 비밀번호 입력" required />
+          <input id="lock-pin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="관리자 비밀번호" required />
         </div>
-        <div style="display:flex;gap:8px;">
-          <button type="button" class="btn-ghost" id="btn-cancel-login" style="flex:1;padding:11px;">취소</button>
-          <button type="submit" class="btn-primary" id="btn-login" style="flex:2;">확인</button>
-        </div>
+        <button type="submit" class="btn-primary" id="lock-submit">확인</button>
+        <div class="lock-msg" id="lock-msg"></div>
       </form>
+      <a href="index.html" style="display:inline-block;margin-top:14px;font-size:12.5px;color:var(--text-3);text-decoration:none;">🏡 손님용 페이지로</a>
     </div>
   </div>
 
-  <div id="app" class="wrap">
+  <div id="app" class="wrap" hidden>
     <div class="topbar">
       <h1>🐾 꽃님이네 펫시터 관리자</h1>
       <div style="display:flex;gap:6px;align-items:center;">
-        <button type="button" class="btn-ghost" id="btn-auth-status">🔒 로그인</button>
+        <button type="button" class="btn-ghost" id="btn-lock">🔒 잠금</button>
         <a href="index.html" class="btn-ghost" style="text-decoration:none;">🏡 손님용</a>
         <button type="button" class="btn-ghost" id="btn-refresh">새로고침</button>
       </div>
     </div>
+
+    <div id="admin-loading" class="loading-note" hidden>데이터를 불러오는 중이에요...</div>
 
     <div class="tabs">
       <button type="button" class="tab-btn active" data-tab="bookings">📅 예약 · 일정</button>
@@ -421,49 +416,57 @@
 
   <script>
     const API_URL = "https://script.google.com/macros/s/AKfycbwOmj2rTstK7zJ0Ok6f-0exqAKnTLL3gtaO0mEYtWd5UXvhnLtNga9G4ML1eWO01PcL/exec";
-    let adminPin = sessionStorage.getItem("fp_admin_pin") || "";
-    let pendingAction = null;
+    const PIN_KEY = "fp_admin_pin";
+    const FETCH_TIMEOUT_MS = 25000;
+    const MAX_RETRIES = 2;
+    const RETRY_DELAYS = [800, 2000];
+    let adminPin = "";
+    let authBusy = false;
 
-    function updateAuthBadge() {
-      const btn = document.getElementById("btn-auth-status");
-      btn.textContent = adminPin ? "🔓 로그인됨" : "🔒 로그인";
+    function sleep(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms));
     }
 
-    function openPinModal(onSuccess) {
-      pendingAction = onSuccess || null;
-      document.getElementById("pin-input").value = "";
-      document.getElementById("btn-login").disabled = false;
-      document.getElementById("btn-login").textContent = "확인";
-      document.getElementById("pin-modal").classList.add("open");
-      setTimeout(() => document.getElementById("pin-input").focus(), 50);
+    function fetchWithTimeout(url, options) {
+      const controller = (typeof AbortController !== "undefined") ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS) : null;
+      const opts = Object.assign({ cache: "no-store" }, options || {});
+      if (controller) opts.signal = controller.signal;
+      return fetch(url, opts).finally(() => { if (timer) clearTimeout(timer); });
     }
 
-    function ensureAuth(onAuthed) {
-      if (adminPin) {
-        onAuthed();
-      } else {
-        openPinModal(onAuthed);
-      }
-    }
+    // 읽기 요청만 재시도합니다(등록·수정·삭제는 중복 반영을 막기 위해 재시도하지 않음).
+    function apiPost(action, payload, options) {
+      const opts = options || {};
+      const retries = Number(opts.retries) || 0;
+      const pinToUse = (opts.pin !== undefined) ? opts.pin : adminPin;
+      const body = JSON.stringify(Object.assign({ action: action, pin: pinToUse }, payload || {}));
 
-    function apiPost(action, payload) {
-      return fetch(API_URL, {
-        method: "POST",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify(Object.assign({ action, pin: adminPin }, payload || {}))
-      })
-        .then(r => r.json())
-        .then(res => {
-          if (!res.ok) {
-            if ((res.error || "").includes("비밀번호")) {
-              adminPin = "";
-              sessionStorage.removeItem("fp_admin_pin");
-              updateAuthBadge();
+      function attempt(n) {
+        return fetchWithTimeout(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: body
+        })
+          .then(r => r.json())
+          .then(res => {
+            if (!res || !res.ok) {
+              const message = (res && res.error) || "요청에 실패했어요.";
+              const err = new Error(message);
+              err.authFailed = message.indexOf("비밀번호") >= 0;
+              throw err;
             }
-            throw new Error(res.error || "요청에 실패했어요.");
-          }
-          return res.data;
-        });
+            return res.data;
+          })
+          .catch(err => {
+            if (err && err.authFailed) throw err;
+            if (n < retries) {
+              return sleep(RETRY_DELAYS[n] || 2000).then(() => attempt(n + 1));
+            }
+            throw err;
+          });
+      }
+      return attempt(0);
     }
 
     let state = { bookings: [], photos: [], reviews: [] };
@@ -472,6 +475,112 @@
     let selectedDate = null;
     let statusFilter = "all";
     let editingPhotoId = null;
+
+    // ── 잠금 화면 ───────────────────────────────────────────────
+    function resetRenderedData() {
+      state = { bookings: [], photos: [], reviews: [] };
+      selectedDate = null;
+      editingPhotoId = null;
+      const cal = document.getElementById("manage-calendar");
+      if (cal) cal.innerHTML = "";
+      const bl = document.getElementById("booking-list");
+      if (bl) bl.innerHTML = "";
+      const pl = document.getElementById("admin-photo-list");
+      if (pl) { pl.className = ""; pl.innerHTML = ""; }
+      const rl = document.getElementById("admin-review-list");
+      if (rl) rl.innerHTML = "";
+      const bf = document.getElementById("booking-form");
+      if (bf) bf.reset();
+      const bId = document.getElementById("b-id");
+      if (bId) bId.value = "";
+      const heading = document.getElementById("form-heading");
+      if (heading) heading.textContent = "📝 새 예약 등록";
+      const cancelEdit = document.getElementById("btn-cancel-edit");
+      if (cancelEdit) cancelEdit.style.display = "none";
+      const clearDate = document.getElementById("btn-clear-date");
+      if (clearDate) clearDate.style.display = "none";
+    }
+
+    function showLock(message) {
+      adminPin = "";
+      sessionStorage.removeItem(PIN_KEY);
+      resetRenderedData();
+      document.getElementById("app").hidden = true;
+      document.getElementById("lock-screen").hidden = false;
+      document.getElementById("lock-msg").textContent = message || "";
+      const input = document.getElementById("lock-pin");
+      input.value = "";
+      const btn = document.getElementById("lock-submit");
+      btn.disabled = false;
+      btn.textContent = "확인";
+      setTimeout(() => { try { input.focus(); } catch (e) {} }, 60);
+    }
+
+    function showApp() {
+      document.getElementById("lock-screen").hidden = true;
+      document.getElementById("app").hidden = false;
+    }
+
+    function ensureAuth(onAuthed) {
+      if (adminPin) onAuthed();
+      else showLock("다시 로그인한 뒤 이용해 주세요.");
+    }
+
+    function verifyPin(pin) {
+      return apiPost("verifyAdmin", { pin: pin }, { pin: pin, retries: MAX_RETRIES });
+    }
+
+    function submitLockPin(pin) {
+      if (authBusy) return;
+      authBusy = true;
+      const btn = document.getElementById("lock-submit");
+      const msgEl = document.getElementById("lock-msg");
+      btn.disabled = true;
+      btn.textContent = "확인 중...";
+      msgEl.textContent = "";
+      verifyPin(pin)
+        .then(() => {
+          adminPin = pin;
+          sessionStorage.setItem(PIN_KEY, pin);
+          authBusy = false;
+          btn.disabled = false;
+          btn.textContent = "확인";
+          showApp();
+          loadAdminView();
+        })
+        .catch(err => {
+          authBusy = false;
+          btn.disabled = false;
+          btn.textContent = "확인";
+          if (err && err.authFailed) {
+            msgEl.textContent = "비밀번호가 맞지 않아요.";
+          } else {
+            msgEl.textContent = "연결이 원활하지 않아요. 잠시 후 다시 시도해 주세요.";
+          }
+          const input = document.getElementById("lock-pin");
+          input.value = "";
+          input.focus();
+        });
+    }
+
+    // 저장된 인증은 서버에서 한 번 더 확인한 뒤에만 화면을 엽니다.
+    function initAuth() {
+      const saved = sessionStorage.getItem(PIN_KEY) || "";
+      if (!saved) {
+        showLock();
+        return;
+      }
+      adminPin = saved;
+      verifyPin(saved)
+        .then(() => {
+          showApp();
+          loadAdminView();
+        })
+        .catch(err => {
+          if (err && err.authFailed) showLock("비밀번호가 바뀌었어요. 다시 입력해 주세요.");
+          else showLock("연결이 원활하지 않아요. 다시 시도해 주세요.");
+        });
+    }
 
     function showToast(msg) {
       const el = document.getElementById("toast");
@@ -500,62 +609,42 @@
     });
 
     function loadAdminView() {
-      fetch(API_URL + "?api=admin_view")
-        .then(r => r.json())
-        .then(res => {
-          if (!res.ok) throw new Error(res.error || "데이터를 불러오지 못했어요.");
-          state = res.data;
+      if (!adminPin) {
+        showLock();
+        return;
+      }
+      const loading = document.getElementById("admin-loading");
+      if (loading) loading.hidden = false;
+      return apiPost("getAdminData", {}, { retries: MAX_RETRIES })
+        .then(data => {
+          state = data && data.bookings ? data : { bookings: [], photos: [], reviews: [] };
           renderAll();
         })
-        .catch(err => showToast(err.message || "불러오기 실패"));
+        .catch(err => {
+          if (err && err.authFailed) {
+            showLock("로그인이 만료됐어요. 다시 입력해 주세요.");
+          } else {
+            showToast(err.message || "데이터를 불러오지 못했어요.");
+          }
+        })
+        .then(() => { if (loading) loading.hidden = true; });
     }
 
-    updateAuthBadge();
-    loadAdminView();
-
-    document.getElementById("btn-auth-status").addEventListener("click", () => {
-      if (adminPin) {
-        adminPin = "";
-        sessionStorage.removeItem("fp_admin_pin");
-        updateAuthBadge();
-        showToast("로그아웃 되었어요.");
-      } else {
-        openPinModal();
-      }
+    document.getElementById("btn-lock").addEventListener("click", () => {
+      showLock();
+      showToast("잠금 상태로 돌아갔어요.");
     });
 
-    document.getElementById("btn-cancel-login").addEventListener("click", () => {
-      pendingAction = null;
-      document.getElementById("pin-modal").classList.remove("open");
-    });
-
-    document.getElementById("login-form").addEventListener("submit", e => {
+    document.getElementById("lock-form").addEventListener("submit", e => {
       e.preventDefault();
-      const pin = document.getElementById("pin-input").value.trim();
-      const btn = document.getElementById("btn-login");
-      btn.disabled = true;
-      btn.textContent = "확인 중...";
-      const prevPin = adminPin;
-      adminPin = pin;
-      apiPost("verifyAdmin", { pin })
-        .then(() => {
-          sessionStorage.setItem("fp_admin_pin", pin);
-          updateAuthBadge();
-          document.getElementById("pin-modal").classList.remove("open");
-          const next = pendingAction;
-          pendingAction = null;
-          if (next) next();
-          else showToast("관리자 로그인 완료!");
-        })
-        .catch(err => {
-          adminPin = prevPin;
-          btn.disabled = false;
-          btn.textContent = "확인";
-          showToast(err.message || "비밀번호를 확인해 주세요.");
-        });
+      const pin = document.getElementById("lock-pin").value.trim();
+      if (!pin) return;
+      submitLockPin(pin);
     });
 
     document.getElementById("btn-refresh").addEventListener("click", () => loadAdminView());
+
+    initAuth();
 
     function renderAll() {
       renderCalendar();
@@ -962,8 +1051,7 @@
         apiPost("changeAdminPin", { newPin: np })
           .then(() => {
             adminPin = np;
-            sessionStorage.setItem("fp_admin_pin", np);
-            updateAuthBadge();
+            sessionStorage.setItem(PIN_KEY, np);
             document.getElementById("pin-form").reset();
             showToast("비밀번호를 변경했어요!");
           })

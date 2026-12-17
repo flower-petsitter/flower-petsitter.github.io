@@ -345,6 +345,35 @@
       padding: 28px 12px;
       font-size: 13.5px;
     }
+    .load-error {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      background: #fff6e8;
+      border: 1px solid #f2d4a8;
+      border-radius: 14px;
+      padding: 12px 14px;
+      margin-bottom: 14px;
+      font-size: 13px;
+      color: #7a4a12;
+    }
+    .load-error.open { display: flex; }
+    .load-error strong { display: block; font-size: 13.5px; }
+    .load-error .err-sub { font-size: 12px; color: #95683a; margin-top: 2px; }
+    .btn-retry {
+      border: 0;
+      border-radius: 10px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 800;
+      padding: 9px 14px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn-retry:disabled { opacity: 0.6; cursor: default; }
     .toast {
       position: fixed;
       left: 50%;
@@ -406,6 +435,14 @@
       <button type="button" class="tab-btn active" data-tab="promo">🏡 홍보 · 요금</button>
       <button type="button" class="tab-btn" data-tab="photos">📸 돌봄 사진첩</button>
       <button type="button" class="tab-btn" data-tab="reviews">💬 이용 후기</button>
+    </div>
+
+    <div id="load-error" class="load-error" role="alert">
+      <div>
+        <strong>데이터를 불러오지 못했어요.</strong>
+        <div class="err-sub" id="load-error-sub">인터넷 연결을 확인한 뒤 다시 시도해 주세요.</div>
+      </div>
+      <button type="button" class="btn-retry" id="btn-retry-load">다시 불러오기</button>
     </div>
 
     <!-- 1. 홍보 · 요금 -->
@@ -537,7 +574,24 @@
   <div class="toast" id="toast"></div>
 
   <script>
+    const API_URL = "https://script.google.com/macros/s/AKfycbwOmj2rTstK7zJ0Ok6f-0exqAKnTLL3gtaO0mEYtWd5UXvhnLtNga9G4ML1eWO01PcL/exec";
+    const FETCH_TIMEOUT_MS = 25000;
+    const MAX_RETRIES = 2;
+    const RETRY_DELAYS = [800, 2000];
     const NIGHT_PRICE = 20000;
+    let loadingData = false;
+
+    function sleep(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    function fetchWithTimeout(url, options) {
+      const controller = (typeof AbortController !== "undefined") ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS) : null;
+      const opts = Object.assign({ cache: "no-store" }, options || {});
+      if (controller) opts.signal = controller.signal;
+      return fetch(url, opts).finally(() => { if (timer) clearTimeout(timer); });
+    }
     let state = { posterSrc: "", photos: [], reviews: [], bookedDates: [] };
     let calYear = new Date().getFullYear();
     let calMonth = new Date().getMonth();
@@ -724,7 +778,7 @@
       const btn = document.getElementById("btn-submit-review");
       btn.disabled = true;
       btn.textContent = "등록 중...";
-      fetch("https://script.google.com/macros/s/AKfycbwOmj2rTstK7zJ0Ok6f-0exqAKnTLL3gtaO0mEYtWd5UXvhnLtNga9G4ML1eWO01PcL/exec", {
+      fetchWithTimeout(API_URL, {
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
         body: JSON.stringify({ action: "submitReview", review: { pet, rating: selectedRating, content } })
@@ -746,21 +800,81 @@
         });
     });
 
-    function loadAll() {
-      renderCalendar();
-      fetch("https://script.google.com/macros/s/AKfycbwOmj2rTstK7zJ0Ok6f-0exqAKnTLL3gtaO0mEYtWd5UXvhnLtNga9G4ML1eWO01PcL/exec?api=public")
+    function showLoadError(show, message) {
+      const box = document.getElementById("load-error");
+      if (!box) return;
+      if (show) {
+        if (message) document.getElementById("load-error-sub").textContent = message;
+        box.classList.add("open");
+      } else {
+        box.classList.remove("open");
+      }
+    }
+
+    function fetchPublicData() {
+      return fetchWithTimeout(API_URL + "?api=public", {})
         .then(r => r.json())
         .then(res => {
-          if (!res.ok) throw new Error(res.error || "불러오기 실패");
-          state = res.data || state;
+          if (!res || !res.ok) throw new Error((res && res.error) || "불러오기 실패");
+          return res.data || {};
+        });
+    }
+
+    // 첫 접속이 느린 편이라(사진 포함 약 0.9MB) 넉넉한 타임아웃과 자동 재시도를 두었습니다.
+    async function loadAll(opts) {
+      const manual = !!(opts && opts.manual);
+      if (loadingData) return;
+      loadingData = true;
+      const retryBtn = document.getElementById("btn-retry-load");
+      if (manual && retryBtn) {
+        retryBtn.disabled = true;
+        retryBtn.textContent = "불러오는 중...";
+      }
+      showLoadError(false);
+
+      let lastErr = null;
+      for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+        try {
+          const data = await fetchPublicData();
+          state = Object.assign(state, data);
           renderCalendar();
           renderPhotos();
           renderReviews();
-        })
-        .catch(() => {
-          showToast("데이터를 불러오지 못했어요.");
-        });
+          lastErr = null;
+          break;
+        } catch (err) {
+          lastErr = err;
+          if (attempt < MAX_RETRIES) {
+            if (manual) {
+              const sub = document.getElementById("load-error-sub");
+              if (sub) sub.textContent = `다시 불러오는 중이에요... (${attempt + 1}/${MAX_RETRIES})`;
+              showLoadError(true);
+            }
+            await sleep(RETRY_DELAYS[attempt] || 2000);
+          }
+        }
+      }
+
+      loadingData = false;
+      if (retryBtn) {
+        retryBtn.disabled = false;
+        retryBtn.textContent = "다시 불러오기";
+      }
+      if (lastErr) {
+        const photoBox = document.getElementById("photo-list");
+        photoBox.className = "empty-note";
+        photoBox.textContent = "사진을 불러오지 못했어요. 다시 불러오기를 눌러 주세요.";
+        const reviewBox = document.getElementById("review-list");
+        reviewBox.className = "empty-note";
+        reviewBox.textContent = "후기를 불러오지 못했어요. 다시 불러오기를 눌러 주세요.";
+        showLoadError(true, "인터넷 연결을 확인한 뒤 다시 시도해 주세요. 사진첩과 후기가 비어 보일 수 있어요.");
+        showToast("데이터를 불러오지 못했어요. 다시 시도해 주세요.");
+      }
     }
+
+    document.getElementById("btn-retry-load").addEventListener("click", () => loadAll({ manual: true }));
+
+    renderCalendar();
     loadAll();
   </script>
 </body>
