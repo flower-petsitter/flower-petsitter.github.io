@@ -613,14 +613,18 @@
         showLock();
         return;
       }
+      const pinAtRequest = adminPin;
       const loading = document.getElementById("admin-loading");
       if (loading) loading.hidden = false;
       return apiPost("getAdminData", {}, { retries: MAX_RETRIES })
         .then(data => {
+          // 응답이 늦게 도착하는 사이 잠금·로그아웃됐으면 데이터를 그리지 않습니다.
+          if (!adminPin || adminPin !== pinAtRequest) return;
           state = data && data.bookings ? data : { bookings: [], photos: [], reviews: [] };
           renderAll();
         })
         .catch(err => {
+          if (!adminPin || adminPin !== pinAtRequest) return;
           if (err && err.authFailed) {
             showLock("로그인이 만료됐어요. 다시 입력해 주세요.");
           } else {
