@@ -135,6 +135,15 @@
     }
     .field textarea { min-height: 70px; resize: vertical; }
     .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .price-box {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 9px 11px;
+      background: var(--surface-soft);
+    }
+    .price-total { display: block; font-size: 18px; font-weight: 800; color: var(--accent-dark); line-height: 1.3; }
+    .price-detail { display: block; font-size: 12px; color: var(--text-2); margin-top: 2px; }
+    .price-warn { margin-top: 6px; font-size: 12px; color: var(--amber); font-weight: 700; }
     .btn-primary {
       width: 100%;
       border: 0;
@@ -336,6 +345,21 @@
             </div>
             <div class="row-2">
               <div class="field">
+                <label>반려견 수</label>
+                <select id="b-dogs">
+                  <option value="1">1마리</option>
+                  <option value="2">2마리</option>
+                  <option value="3">3마리</option>
+                  <option value="4">4마리</option>
+                  <option value="5">5마리</option>
+                  <option value="6">6마리</option>
+                  <option value="7">7마리</option>
+                  <option value="8">8마리</option>
+                  <option value="9">9마리</option>
+                  <option value="10">10마리</option>
+                </select>
+              </div>
+              <div class="field">
                 <label>픽업 옵션</label>
                 <select id="b-pickup">
                   <option value="0">없음 (0원)</option>
@@ -343,7 +367,13 @@
                   <option value="5000">왕복 (+5,000원)</option>
                 </select>
               </div>
-              <div class="field"><label>요금 (원)</label><input id="b-price" type="number" min="0" step="1000" value="20000" /></div>
+            </div>
+            <div class="field">
+              <label>최종금액 (원)</label>
+              <div class="price-box">
+                <strong class="price-total" id="b-total">20,000원</strong>
+                <span class="price-detail" id="b-price-detail">1박 × 1마리 × 20,000원 · 픽업 없음</span>
+              </div>
             </div>
             <div class="field"><label>특이사항 · 메모</label><textarea id="b-note" placeholder="식사, 산책, 복용약 등"></textarea></div>
             <button type="submit" class="btn-primary" id="btn-save-booking">예약 저장하기</button>
@@ -420,6 +450,9 @@
     const FETCH_TIMEOUT_MS = 25000;
     const MAX_RETRIES = 2;
     const RETRY_DELAYS = [800, 2000];
+    const NIGHT_PRICE = 20000;
+    const DOG_TAG_RE = /^\s*🐶\s*(\d+)\s*마리\s*(?:·\s*)?/;
+    const PICKUP_NAMES = { 3000: "편도 픽업", 5000: "왕복 픽업" };
     let adminPin = "";
     let authBusy = false;
 
@@ -491,6 +524,11 @@
       if (rl) rl.innerHTML = "";
       const bf = document.getElementById("booking-form");
       if (bf) bf.reset();
+      document.getElementById("b-checkin").value = isoToday(0);
+      document.getElementById("b-checkout").value = isoToday(1);
+      document.getElementById("b-dogs").value = "1";
+      document.getElementById("b-pickup").value = "0";
+      updatePricePreview();
       const bId = document.getElementById("b-id");
       if (bId) bId.value = "";
       const heading = document.getElementById("form-heading");
@@ -595,9 +633,116 @@
       return d.toISOString().slice(0, 10);
     }
 
+    // ── 요금 자동 계산: 박수 × 마리수 × 1박 요금(20,000원) + 픽업 금액 ──────────
+    function nightsBetween(checkin, checkout) {
+      if (!checkin || !checkout) return 0;
+      const n = Math.round((new Date(checkout + "T00:00:00") - new Date(checkin + "T00:00:00")) / 86400000);
+      return Number.isFinite(n) ? n : 0;
+    }
+
+    function pickupText(amount) {
+      const n = Number(amount) || 0;
+      if (!n) return "픽업 없음";
+      const name = PICKUP_NAMES[n] || "픽업";
+      return `${name} ${n.toLocaleString("ko-KR")}원`;
+    }
+
+    function countPetNames(pet) {
+      const names = String(pet || "").split(/[,，、\/]/).map(s => s.trim()).filter(Boolean);
+      return names.length || 1;
+    }
+
+    // Apps Script 저장 필드에는 마리수 칸이 없어서, note 맨 앞에 "🐶 N마리" 태그로 저장합니다.
+    // 태그가 없는 예전 예약은 반려견 이름을 쉼표로 나눈 개수로 마리수를 추정합니다.
+    function splitNote(note) {
+      const raw = String(note || "");
+      const m = raw.match(DOG_TAG_RE);
+      if (!m) return { dogs: 0, memo: raw.trim() };
+      return { dogs: Math.max(1, Number(m[1]) || 1), memo: raw.slice(m[0].length).trim() };
+    }
+
+    function composeNote(dogs, memo) {
+      const tag = `🐶 ${Math.max(1, Number(dogs) || 1)}마리`;
+      const clean = String(memo || "").trim();
+      return clean ? `${tag} · ${clean}` : tag;
+    }
+
+    function dogsOfBooking(b) {
+      const parsed = splitNote(b.note);
+      return parsed.dogs || countPetNames(b.pet);
+    }
+
+    function memoOfBooking(b) {
+      return splitNote(b.note).memo;
+    }
+
+    function calcBookingPrice() {
+      const checkin = document.getElementById("b-checkin").value;
+      const checkout = document.getElementById("b-checkout").value;
+      const dogs = Math.max(1, Number(document.getElementById("b-dogs").value) || 1);
+      const pickup = Number(document.getElementById("b-pickup").value) || 0;
+      const nights = nightsBetween(checkin, checkout);
+      const valid = nights >= 1;
+      return {
+        checkin: checkin,
+        checkout: checkout,
+        dogs: dogs,
+        pickup: pickup,
+        nights: valid ? nights : 0,
+        valid: valid,
+        total: (valid ? nights * dogs * NIGHT_PRICE : 0) + pickup
+      };
+    }
+
+    function updatePricePreview() {
+      const calc = calcBookingPrice();
+      const totalEl = document.getElementById("b-total");
+      const detailEl = document.getElementById("b-price-detail");
+      if (!totalEl || !detailEl) return;
+      if (!calc.valid) {
+        totalEl.textContent = "날짜 확인 필요";
+        detailEl.textContent = "체크아웃은 체크인 다음 날 이후로 선택해 주세요.";
+        return;
+      }
+      totalEl.textContent = `${calc.total.toLocaleString("ko-KR")}원`;
+      detailEl.textContent = `${calc.nights}박 × ${calc.dogs}마리 × ${NIGHT_PRICE.toLocaleString("ko-KR")}원`
+        + (calc.pickup > 0 ? ` + ${pickupText(calc.pickup)}` : " · 픽업 없음");
+    }
+
+    function setDogSelect(dogs) {
+      const sel = document.getElementById("b-dogs");
+      const val = String(Math.max(1, Number(dogs) || 1));
+      if (!Array.from(sel.options).some(o => o.value === val)) {
+        const opt = document.createElement("option");
+        opt.value = val;
+        opt.textContent = `${val}마리`;
+        sel.appendChild(opt);
+      }
+      sel.value = val;
+    }
+
+    function setPickupSelect(amount) {
+      const sel = document.getElementById("b-pickup");
+      const val = String(Number(amount) || 0);
+      if (!Array.from(sel.options).some(o => o.value === val)) {
+        const opt = document.createElement("option");
+        opt.value = val;
+        opt.textContent = `${val.toLocaleString("ko-KR")}원`;
+        sel.appendChild(opt);
+      }
+      sel.value = val;
+    }
+
+    ["b-checkin", "b-checkout", "b-dogs", "b-pickup"].forEach(id => {
+      const el = document.getElementById(id);
+      el.addEventListener("input", updatePricePreview);
+      el.addEventListener("change", updatePricePreview);
+    });
+
     document.getElementById("b-checkin").value = isoToday(0);
     document.getElementById("b-checkout").value = isoToday(1);
     document.getElementById("p-date").value = isoToday(0);
+    updatePricePreview();
 
     document.querySelectorAll(".tab-btn").forEach(btn => {
       btn.addEventListener("click", () => {
@@ -790,15 +935,28 @@
         badge.textContent = statusMap[b.status] || b.status;
         head.append(title, badge);
 
+        const dogs = dogsOfBooking(b);
+        const memo = memoOfBooking(b);
+        const nights = nightsBetween(b.checkin, b.checkout);
+        const pickup = Number(b.pickup) || 0;
+        const price = Number(b.price || 0);
+        const calcTotal = nights >= 1 ? nights * dogs * NIGHT_PRICE + pickup : null;
+
         const info = document.createElement("div");
         info.style.fontSize = "13px";
         info.style.color = "var(--text-2)";
-        info.textContent = `${b.checkin} ~ ${b.checkout} · ${Number(b.price || 0).toLocaleString()}원` + (b.owner ? ` · ${b.owner}` : "");
+        const infoParts = [`${b.checkin} ~ ${b.checkout}`];
+        if (nights >= 1) infoParts.push(`${nights}박`);
+        infoParts.push(`${dogs}마리`);
+        infoParts.push(`${price.toLocaleString("ko-KR")}원` + (pickup > 0 && calcTotal === price ? ` (${pickupText(pickup)} 포함)` : ""));
+        if (pickup > 0 && calcTotal !== price) infoParts.push(pickupText(pickup));
+        if (b.owner) infoParts.push(b.owner);
+        info.textContent = infoParts.join(" · ");
 
         const note = document.createElement("div");
         note.style.fontSize = "12.5px";
         note.style.color = "var(--text-3)";
-        note.textContent = b.note || "";
+        note.textContent = memo;
 
         const actions = document.createElement("div");
         actions.style.display = "flex";
@@ -816,9 +974,10 @@
           document.getElementById("b-status").value = b.status;
           document.getElementById("b-checkin").value = b.checkin;
           document.getElementById("b-checkout").value = b.checkout;
-          document.getElementById("b-pickup").value = String(b.pickup || 0);
-          document.getElementById("b-price").value = String(b.price || 0);
-          document.getElementById("b-note").value = b.note || "";
+          setDogSelect(dogsOfBooking(b));
+          setPickupSelect(b.pickup || 0);
+          document.getElementById("b-note").value = memoOfBooking(b);
+          updatePricePreview();
           document.getElementById("form-heading").textContent = "✏️ 예약 수정";
           document.getElementById("btn-cancel-edit").style.display = "inline-block";
           window.scrollTo({ top: 0, behavior: "smooth" });
@@ -840,7 +999,13 @@
         };
         actions.append(editBtn, delBtn);
         el.append(head, info);
-        if (b.note) el.appendChild(note);
+        if (memo) el.appendChild(note);
+        if (pickup > 0 && calcTotal !== null && calcTotal !== price) {
+          const warn = document.createElement("div");
+          warn.className = "price-warn";
+          warn.textContent = `⚠ 자동 계산 금액은 ${calcTotal.toLocaleString("ko-KR")}원이에요. 저장된 금액에 픽업이 빠져 있으니 수정에서 저장하면 반영돼요.`;
+          el.appendChild(warn);
+        }
         el.appendChild(actions);
         box.appendChild(el);
       });
@@ -851,13 +1016,20 @@
       document.getElementById("b-id").value = "";
       document.getElementById("b-checkin").value = isoToday(0);
       document.getElementById("b-checkout").value = isoToday(1);
-      document.getElementById("b-price").value = "20000";
+      document.getElementById("b-dogs").value = "1";
+      document.getElementById("b-pickup").value = "0";
+      updatePricePreview();
       document.getElementById("form-heading").textContent = "📝 새 예약 등록";
       document.getElementById("btn-cancel-edit").style.display = "none";
     };
 
     document.getElementById("booking-form").addEventListener("submit", e => {
       e.preventDefault();
+      const calc = calcBookingPrice();
+      if (!calc.valid) {
+        showToast("체크아웃 날짜는 체크인 다음 날 이후로 선택해 주세요.");
+        return;
+      }
       ensureAuth(() => {
         const btn = document.getElementById("btn-save-booking");
         btn.disabled = true;
@@ -868,11 +1040,11 @@
           breed: document.getElementById("b-breed").value.trim(),
           owner: document.getElementById("b-owner").value.trim(),
           status: document.getElementById("b-status").value,
-          checkin: document.getElementById("b-checkin").value,
-          checkout: document.getElementById("b-checkout").value,
-          pickup: Number(document.getElementById("b-pickup").value),
-          price: Number(document.getElementById("b-price").value),
-          note: document.getElementById("b-note").value.trim()
+          checkin: calc.checkin,
+          checkout: calc.checkout,
+          pickup: calc.pickup,
+          price: calc.total,
+          note: composeNote(calc.dogs, document.getElementById("b-note").value.trim())
         };
         apiPost("saveBooking", { booking: payload })
           .then(savedId => {
