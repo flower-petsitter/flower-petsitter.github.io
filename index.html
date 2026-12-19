@@ -346,6 +346,74 @@
     .review-stars { color: #e59400; font-weight: 800; }
     .review-text { font-size: 13.5px; white-space: pre-wrap; }
     .review-date { font-size: 11px; color: var(--text-3); margin-top: 4px; }
+    .review-title { flex-wrap: wrap; gap: 8px; }
+    .btn-write-review {
+      border: 0;
+      border-radius: 999px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 800;
+      padding: 8px 14px;
+      cursor: pointer;
+      white-space: nowrap;
+      box-shadow: 0 3px 10px rgba(232, 119, 77, 0.25);
+    }
+    .btn-write-review:active { transform: translateY(1px); }
+    .empty-write-btn {
+      margin-top: 12px;
+      border: 0;
+      border-radius: 12px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 13.5px;
+      font-weight: 800;
+      padding: 10px 16px;
+      cursor: pointer;
+    }
+    .review-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(34, 29, 27, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      z-index: 1100;
+    }
+    .review-modal.open { display: flex; }
+    body.modal-open { overflow: hidden; }
+    .review-modal-box {
+      width: 100%;
+      max-width: 440px;
+      max-height: 90vh;
+      overflow-y: auto;
+      background: var(--surface);
+      border-radius: 18px;
+      padding: 18px;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.25);
+    }
+    .review-modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .review-modal-head h2 { margin: 0; font-size: 16px; font-weight: 800; }
+    .review-modal-close {
+      border: 0;
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: #f4ece5;
+      color: var(--text-2);
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      flex: none;
+    }
+    .review-modal-box .stars { flex-wrap: wrap; }
     .empty-note {
       text-align: center;
       color: var(--text-3);
@@ -536,36 +604,43 @@
 
     <!-- 3. 이용 후기 -->
     <section id="view-reviews" class="view-panel">
-      <div class="grid-2">
-        <div class="card">
-          <h2 class="card-title">✍️ 이용 후기 남기기</h2>
-          <form id="review-form">
-            <div class="field">
-              <label for="rev-pet">반려견 이름 / 견종</label>
-              <input id="rev-pet" type="text" placeholder="예: 초코 (말티즈)" required maxlength="40" />
-            </div>
-            <div class="field">
-              <label>만족도</label>
-              <div class="stars" id="star-group">
-                <button type="button" class="star-btn active" data-val="5">⭐⭐⭐⭐⭐</button>
-                <button type="button" class="star-btn" data-val="4">⭐⭐⭐⭐</button>
-                <button type="button" class="star-btn" data-val="3">⭐⭐⭐</button>
-              </div>
-            </div>
-            <div class="field">
-              <label for="rev-content">후기 내용</label>
-              <textarea id="rev-content" placeholder="돌봄 받으시면서 좋았던 점을 편하게 남겨 주세요!" required maxlength="500"></textarea>
-            </div>
-            <button type="submit" class="btn-primary" id="btn-submit-review">후기 등록하기</button>
-          </form>
-        </div>
-
-        <div class="card">
-          <h2 class="card-title">💛 보호자님들의 후기</h2>
-          <div id="review-list" class="empty-note">후기를 불러오는 중이에요...</div>
-        </div>
+      <div class="card">
+        <h2 class="card-title review-title">
+          <span>💛 보호자님들의 후기</span>
+          <button type="button" class="btn-write-review" id="btn-open-review">✍️ 후기 쓰기</button>
+        </h2>
+        <div id="review-list" class="empty-note">후기를 불러오는 중이에요...</div>
       </div>
     </section>
+
+    <!-- 후기 작성 모달 -->
+    <div class="review-modal" id="review-modal" role="dialog" aria-modal="true" aria-labelledby="review-modal-title">
+      <div class="review-modal-box">
+        <div class="review-modal-head">
+          <h2 id="review-modal-title">✍️ 이용 후기 남기기</h2>
+          <button type="button" class="review-modal-close" id="btn-close-review" aria-label="닫기">✕</button>
+        </div>
+        <form id="review-form">
+          <div class="field">
+            <label for="rev-pet">반려견 이름 / 견종</label>
+            <input id="rev-pet" type="text" placeholder="예: 초코 (말티즈)" required maxlength="40" />
+          </div>
+          <div class="field">
+            <label>만족도</label>
+            <div class="stars" id="star-group">
+              <button type="button" class="star-btn active" data-val="5">⭐⭐⭐⭐⭐</button>
+              <button type="button" class="star-btn" data-val="4">⭐⭐⭐⭐</button>
+              <button type="button" class="star-btn" data-val="3">⭐⭐⭐</button>
+            </div>
+          </div>
+          <div class="field">
+            <label for="rev-content">후기 내용</label>
+            <textarea id="rev-content" placeholder="돌봄 받으시면서 좋았던 점을 편하게 남겨 주세요!" required maxlength="500"></textarea>
+          </div>
+          <button type="submit" class="btn-primary" id="btn-submit-review">후기 등록하기</button>
+        </form>
+      </div>
+    </div>
   </div>
 
   <div class="lightbox" id="lightbox">
@@ -738,16 +813,49 @@
     }
     document.getElementById("lightbox").onclick = () => document.getElementById("lightbox").classList.remove("open");
 
+    function reviewTime(r) {
+      if (r && r.createdAt) {
+        const t = Date.parse(r.createdAt);
+        if (!isNaN(t)) return t;
+      }
+      const m = String((r && r.id) || "").match(/^r_([0-9a-z]+)$/i);
+      if (m) {
+        const t = parseInt(m[1], 36);
+        if (!isNaN(t)) return t;
+      }
+      if (r && r.date) {
+        const t = Date.parse(r.date + "T00:00:00+09:00");
+        if (!isNaN(t)) return t;
+      }
+      return 0;
+    }
+
+    // 최근에 남긴 후기가 항상 맨 위로 오도록 정렬 (createdAt → id 시각 → 날짜 순)
+    function sortReviewsNewestFirst(list) {
+      return (list || [])
+        .map((r, i) => ({ r, i }))
+        .sort((a, b) => (reviewTime(b.r) - reviewTime(a.r)) || (b.i - a.i))
+        .map(x => x.r);
+    }
+
     function renderReviews() {
       const box = document.getElementById("review-list");
       if (!state.reviews.length) {
         box.className = "empty-note";
-        box.textContent = "아직 등록된 후기가 없어요. 첫 후기를 남겨 보세요!";
+        box.innerHTML = "";
+        const msg = document.createElement("div");
+        msg.textContent = "아직 등록된 후기가 없어요. 첫 후기를 남겨 보세요!";
+        const firstBtn = document.createElement("button");
+        firstBtn.type = "button";
+        firstBtn.className = "empty-write-btn";
+        firstBtn.textContent = "✍️ 첫 후기 남기기";
+        firstBtn.onclick = openReviewModal;
+        box.append(msg, firstBtn);
         return;
       }
       box.className = "";
       box.innerHTML = "";
-      state.reviews.forEach(r => {
+      sortReviewsNewestFirst(state.reviews).forEach(r => {
         const item = document.createElement("div");
         item.className = "review-item";
         const head = document.createElement("div");
@@ -777,6 +885,25 @@
       });
     });
 
+    const reviewModal = document.getElementById("review-modal");
+    function openReviewModal() {
+      reviewModal.classList.add("open");
+      document.body.classList.add("modal-open");
+      setTimeout(() => { document.getElementById("rev-pet").focus(); }, 60);
+    }
+    function closeReviewModal() {
+      reviewModal.classList.remove("open");
+      document.body.classList.remove("modal-open");
+    }
+    function resetReviewStars() {
+      selectedRating = 5;
+      document.querySelectorAll(".star-btn").forEach(b => b.classList.toggle("active", b.dataset.val === "5"));
+    }
+    document.getElementById("btn-open-review").addEventListener("click", openReviewModal);
+    document.getElementById("btn-close-review").addEventListener("click", closeReviewModal);
+    reviewModal.addEventListener("click", e => { if (e.target === reviewModal) closeReviewModal(); });
+    document.addEventListener("keydown", e => { if (e.key === "Escape" && reviewModal.classList.contains("open")) closeReviewModal(); });
+
     document.getElementById("review-form").addEventListener("submit", e => {
       e.preventDefault();
       const pet = document.getElementById("rev-pet").value.trim();
@@ -793,9 +920,11 @@
         .then(r => r.json())
         .then(res => {
           if (!res.ok) throw new Error(res.error || "등록 실패");
-          state.reviews.unshift(res.data);
+          state.reviews = sortReviewsNewestFirst([res.data].concat(state.reviews));
           renderReviews();
           document.getElementById("review-form").reset();
+          resetReviewStars();
+          closeReviewModal();
           btn.disabled = false;
           btn.textContent = "후기 등록하기";
           showToast("후기가 등록되었어요! 감사합니다 🐾");
